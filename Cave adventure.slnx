@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="Cave adventure/Cave adventure.vcxproj" Id="3a8e328e-9fff-46d0-9af7-f47bc5623e51" />
+</Solution>
