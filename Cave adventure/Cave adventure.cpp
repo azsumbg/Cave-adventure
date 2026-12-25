@@ -90,6 +90,10 @@ float distance{ 0 };
 
 int score = 0;
 
+cave::RANDIT RandIt{};
+
+dirs nature_dir{ dirs::stop };
+
 class EXPLOSION
 {
 private:
@@ -137,6 +141,12 @@ public:
 cave::BAG<EXPLOSION> bExplosions{};
 
 cave::BAG<cave::FIELD*>bFields;
+
+cave::BAG<cave::FIELD*>bObstacles;
+
+cave::FIELD* Intro{ cave::FIELD::create(fields::intro, 0, 0) };
+
+cave::FIELD* Pause{ cave::FIELD::create(fields::pause, 0, 0) };
 
 cave::HERO* Hero{ nullptr };
 
@@ -291,6 +301,368 @@ void ErrExit(int what)
 }
 
 
+void GameOver()
+{
+	KillTimer(bHwnd, bTimer);
+	PlaySound(NULL, NULL, NULL);
+
+
+
+
+	PostQuitMessage(0);
+}
+void InitGame()
+{
+	wcscpy_s(current_player, L"TARLYO");
+
+	name_set = false;
+	hero_killed = false;
+
+	level = 1.0f;
+
+	score = 0;
+
+	int result{ 0 };
+
+	CheckFile(config_file, &result);
+
+	if (result == FILE_EXIST)
+	{
+		std::wifstream config(config_file);
+
+		config >> sound;
+
+		for (int i = 0; i < 16; ++i)
+		{
+			int letter{ 0 };
+			config >> letter;
+			current_player[i] = static_cast<wchar_t>(letter);
+		}
+
+		config.close();
+	}
+
+	///////////////////////////////////////////////////
+
+	need_cave_left = false;
+	need_cave_right = false;
+
+	level_skipped = false;
+
+	distance = 0;
+
+	nature_dir = dirs::stop;
+
+	bExplosions.clear();
+
+	if (!bFields.empty())
+		for (int i = 0; i < bFields.size(); ++i)if (!FreeMem(&bFields[i]))
+		{
+			LogErr(L"Error releasing bFields container in InitGame() !");
+			ErrExit(eWindow);
+		}
+	bFields.clear();
+	for (float i = -scr_width; i < 2.0f * scr_width; i += scr_width)
+		bFields.push_back(cave::FIELD::create(static_cast<fields>(RandIt(0, 2)), i, sky));
+
+	if (!bObstacles.empty())
+		for (int i = 0; i < bObstacles.size(); ++i)if (!FreeMem(&bObstacles[i]))
+		{
+			LogErr(L"Error releasing bObstacles container in InitGame() !");
+			ErrExit(eWindow);
+		}
+	bObstacles.clear();
+
+	if (Hero)
+	{
+		if (!FreeMem(&Hero))
+		{
+			LogErr(L"Error releasing Hero container in InitGame() !");
+			ErrExit(eWindow);
+		}
+	}
+	Hero = cave::HERO::create(RandIt(10.0f, scr_width / 3.0f), RandIt(sky + 10.0f, ground - 100.0f));
+
+	if (!bEvils.empty())
+		for (int i = 0; i < bEvils.size(); ++i)if (!FreeMem(&bEvils[i]))
+		{
+			LogErr(L"Error releasing bEvils container in InitGame() !");
+			ErrExit(eWindow);
+		}
+	bEvils.clear();
+
+	if (!bAssets.empty())
+		for (int i = 0; i < bAssets.size(); ++i)delete bAssets[i];
+	bAssets.clear();
+
+	if (!bEvilShots.empty())
+		for (int i = 0; i < bEvilShots.size(); ++i)if (!FreeMem(&bEvilShots[i]))
+		{
+			LogErr(L"Error releasing bEvilShots container in InitGame() !");
+			ErrExit(eWindow);
+		}
+	bEvilShots.clear();
+
+	if (!bHeroShots.empty())
+		for (int i = 0; i < bHeroShots.size(); ++i)if (!FreeMem(&bHeroShots[i]))
+		{
+			LogErr(L"Error releasing bHeroShots container in InitGame() !");
+			ErrExit(eWindow);
+		}
+	bHeroShots.clear();
+}
+
+INT_PTR CALLBACK DlgProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lParam)
+{
+	switch (ReceivedMsg)
+	{
+	case WM_INITDIALOG:
+		SendMessage(hwnd, WM_SETICON, ICON_BIG, (LPARAM)(bIcon));
+		return true;
+
+	case WM_CLOSE:
+		EndDialog(hwnd, IDCANCEL);
+		break;
+
+	case WM_COMMAND:
+		switch (LOWORD(wParam))
+		{
+		case IDCANCEL:
+			EndDialog(hwnd, IDCANCEL);
+			break;
+
+		case IDOK:
+			if (GetDlgItemTextW(hwnd, IDC_NAME, current_player, 16) < 1)
+			{
+				int result{ 0 };
+
+				CheckFile(config_file, &result);
+
+				if (result == FILE_EXIST)
+				{
+					std::wifstream config(config_file);
+
+					config >> sound;
+
+					for (int i = 0; i < 16; ++i)
+					{
+						int letter{ 0 };
+						config >> letter;
+						current_player[i] = static_cast<wchar_t>(letter);
+					}
+
+					config.close();
+				}
+				else wcscpy_s(current_player, L"TARLYO");
+
+				if (sound)mciSendString(L"play .\\res\\snd\\exclamation.wav", NULL, NULL, NULL);
+				MessageBox(bHwnd, L"Ха, ха, ха ! Забрави си името !", L"Забраватор !", MB_OK | MB_APPLMODAL | MB_ICONASTERISK);
+				
+				EndDialog(hwnd, IDCANCEL);
+				break;
+			}
+			EndDialog(hwnd, IDOK);
+			break;
+		}
+		break;
+	}
+
+	return (INT_PTR)(FALSE);
+}
+LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lParam)
+{
+	switch (ReceivedMsg)
+	{
+	case WM_CREATE:
+		if (SetTimer(hwnd, bTimer, 500, NULL))
+		{
+			bBar = CreateMenu();
+			bMain = CreateMenu();
+			bStore = CreateMenu();
+
+			AppendMenu(bBar, MF_POPUP, (UINT_PTR)(bMain), L"Основно меню");
+			AppendMenu(bBar, MF_POPUP, (UINT_PTR)(bMain), L"Меню за данни");
+
+			AppendMenu(bMain, MF_STRING, mNew, L"Нова игра");
+			AppendMenu(bMain, MF_STRING, mLvl, L"Следвашо ниво");
+			AppendMenu(bMain, MF_SEPARATOR, NULL, NULL);
+			AppendMenu(bMain, MF_STRING, mExit, L"Изход");
+
+			AppendMenu(bStore, MF_STRING, mSave, L"Запази игра");
+			AppendMenu(bStore, MF_STRING, mLoad, L"Зареди игра");
+			AppendMenu(bStore, MF_SEPARATOR, NULL, NULL);
+			AppendMenu(bStore, MF_STRING, mHoF, L"Зала на славата");
+
+			SetMenu(hwnd, bBar);
+			InitGame();
+		}
+		break;
+
+	case WM_CLOSE:
+		pause = true;
+		if (MessageBox(hwnd, L"Прогресът по тази игра ще бъде загубен !\n\nНаистина ли излизаш ?",
+			L"Изход !", MB_YESNO | MB_APPLMODAL | MB_ICONQUESTION) == IDNO)
+		{
+			pause = false;
+			break;
+		}
+		GameOver();
+		break;
+
+	case WM_TIMER:
+		if (pause || !Hero)break;
+		else
+		{
+			if (nature_dir == dirs::left)distance += 500.0f;
+			else if (nature_dir == dirs::right && Hero->center.x <= 200.0f)distance -= 500.0f;
+			if (distance < 0)distance = 0;
+		}
+		break;
+
+	case WM_SETCURSOR:
+		GetCursorPos(&cur_pos);
+		ScreenToClient(hwnd, &cur_pos);
+		if (LOWORD(lParam) == HTCLIENT)
+		{
+			if (!in_client)
+			{
+				in_client = true;
+				pause = false;
+			}
+
+			if (cur_pos.y * scale_y <= 50)
+			{
+				if (cur_pos.x * scale_x >= b1Rect.left && cur_pos.x * scale_x <= b1Rect.right)
+				{
+					if (!b1Hglt)
+					{
+						if (sound)mciSendString(L"play .\\res\\snd\\click.wav", NULL, NULL, NULL);
+						b1Hglt = true;
+						b2Hglt = false;
+						b3Hglt = false;
+					}
+				}
+				else if (cur_pos.x * scale_x >= b2Rect.left && cur_pos.x * scale_x <= b2Rect.right)
+				{
+					if (!b2Hglt)
+					{
+						if (sound)mciSendString(L"play .\\res\\snd\\click.wav", NULL, NULL, NULL);
+						b1Hglt = false;
+						b2Hglt = true;
+						b3Hglt = false;
+					}
+				}
+				else if (cur_pos.x * scale_x >= b3Rect.left && cur_pos.x * scale_x <= b3Rect.right)
+				{
+					if (!b3Hglt)
+					{
+						if (sound)mciSendString(L"play .\\res\\snd\\click.wav", NULL, NULL, NULL);
+						b1Hglt = false;
+						b2Hglt = false;
+						b3Hglt = true;
+					}
+				}
+				else if (b3Hglt || b2Hglt || b3Hglt)
+				{
+					if (sound)mciSendString(L"play .\\res\\snd\\click.wav", NULL, NULL, NULL);
+					b1Hglt = false;
+					b2Hglt = false;
+					b3Hglt = false;
+				}
+			
+				SetCursor(outCursor);
+				return true;
+			}
+			else
+			{
+				if (b3Hglt || b2Hglt || b3Hglt)
+				{
+					if (sound)mciSendString(L"play .\\res\\snd\\click.wav", NULL, NULL, NULL);
+					b1Hglt = false;
+					b2Hglt = false;
+					b3Hglt = false;
+				}
+
+				SetCursor(bCursor);
+
+				return true;
+			}
+		}
+		else
+		{
+			if (in_client)
+			{
+				in_client = false;
+				pause = true;
+			}
+
+			if (b3Hglt || b2Hglt || b3Hglt)
+			{
+				if (sound)mciSendString(L"play .\\res\\snd\\click.wav", NULL, NULL, NULL);
+				b1Hglt = false;
+				b2Hglt = false;
+				b3Hglt = false;
+			}
+
+			SetCursor(LoadCursor(NULL, IDC_ARROW));
+
+			return true;
+		}
+		break;
+
+	case WM_COMMAND:
+		switch (LOWORD(wParam))
+		{
+		case mNew:
+			pause = true;
+			if (MessageBox(hwnd, L"Прогресът по тази игра ще бъде загубен !\n\nНаистина ли рестартираш ?",
+				L"Рестарт !", MB_YESNO | MB_APPLMODAL | MB_ICONQUESTION) == IDNO)
+			{
+				pause = false;
+				break;
+			}
+			InitGame();
+			break;
+
+		case mLvl:
+			pause = true;
+			if (MessageBox(hwnd, L"Бонусът за това ниво ще бъде загубен !\n\nНаистина ли прескачаш ниво ?",
+				L"Прескачане !", MB_YESNO | MB_APPLMODAL | MB_ICONQUESTION) == IDNO)
+			{
+				pause = false;
+				break;
+			}
+			level_skipped = true;
+			//LevelUp();
+			break;
+
+		case mExit:
+			SendMessage(hwnd, WM_CLOSE, NULL, NULL);
+			break;
+
+
+		}
+		break;
+
+
+
+	default: return DefWindowProc(hwnd, ReceivedMsg, wParam, lParam);
+	}
+
+	return (LRESULT)(FALSE);
+}
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPWSTR lpCmdLine, _In_ int nCmdShow)
@@ -301,28 +673,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 		LogErr(L"Error obtaining base hInstance from Windows !");
 		ErrExit(eClass);
 	}
-	else
-	{
-		int result{ 0 };
-
-		CheckFile(config_file, &result);
-
-		if (result == FILE_EXIST)
-		{
-			std::wifstream config(config_file);
-			
-			config >> sound;
-		
-			for (int i = 0; i < 16; ++i)
-			{
-				int letter{ 0 };
-				config >> letter;
-				current_player[i] = static_cast<wchar_t>(letter);
-			}
-
-			config.close();
-		}
-	}
+	
 
 
 
