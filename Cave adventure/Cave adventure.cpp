@@ -300,7 +300,6 @@ void ErrExit(int what)
 	exit(1);
 }
 
-
 void GameOver()
 {
 	KillTimer(bHwnd, bTimer);
@@ -652,18 +651,431 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 	return (LRESULT)(FALSE);
 }
 
+void CreateResources()
+{
+	int result = 0;
+	CheckFile(Ltmp_file, &result);
 
+	if (result == FILE_EXIST)ErrExit(eStarted);
+	else
+	{
+		std::wofstream start{ Ltmp_file };
+		start << L"Game started at: " << std::chrono::system_clock::now();
+		start.close();
+	}
 
+	int winx = (int)(GetSystemMetrics(SM_CXSCREEN) / 2 - (int)(scr_width / 2.0f));
+	int winy = 10;
 
+	if (GetSystemMetrics(SM_CXSCREEN) < winx + (int)(scr_width) ||
+		GetSystemMetrics(SM_CYSCREEN) < winy + (int)(scr_height))ErrExit(eScreen);
 
+	bIcon = (HICON)(LoadImage(NULL, L".\\res\\main.ico", IMAGE_ICON, 256, 171, LR_LOADFROMFILE));
+	if (!bIcon)ErrExit(eIcon);
+	
+	bCursor = LoadCursorFromFile(L".\\res\\main.ani");
+	outCursor = LoadCursorFromFile(L".\\res\\out.ani");
+	if (!bCursor || !outCursor)ErrExit(eCursor);
 
+	bWinClass.lpszClassName = bWinClassName;
+	bWinClass.hInstance = bIns;
+	bWinClass.lpfnWndProc = &WinProc;
+	bWinClass.hbrBackground = CreateSolidBrush(RGB(100, 100, 100));
+	bWinClass.hIcon = bIcon;
+	bWinClass.hCursor = bCursor;
+	bWinClass.style = CS_DROPSHADOW;
 
+	if (!RegisterClass(&bWinClass))ErrExit(eClass);
 
+	bHwnd = CreateWindow(bWinClassName, L"КОСМИЧЕСКИ ПЕЩЕРИ", WS_CAPTION | WS_SYSMENU, winx, winy, (int)(scr_width),
+		(int)(scr_height), NULL, NULL, bIns, NULL);
+	if (!bHwnd)ErrExit(eWindow);
+	else
+	{
+		ShowWindow(bHwnd, SW_SHOWDEFAULT);
 
+		HRESULT hr = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &iFactory);
+		if (hr != S_OK)
+		{
+			LogErr(L"Error creating main D2D1Factory !");
+			ErrExit(eD2D);
+		}
 
+		if (iFactory)
+		{
+			hr = iFactory->CreateHwndRenderTarget(D2D1::RenderTargetProperties(), D2D1::HwndRenderTargetProperties(bHwnd,
+				D2D1::SizeU((UINT32)(scr_width), (UINT32)(scr_height))), &Draw);
+			if (hr != S_OK)
+			{
+				LogErr(L"Error creating main D2D1HwndRenderTarget !");
+				ErrExit(eD2D);
+			}
+		}
 
+		if (Draw)
+		{
+			RECT DPIRect{};
+			GetClientRect(bHwnd, &DPIRect);
 
+			D2D1_SIZE_F DIPRect{ Draw->GetSize() };
 
+			scale_x = DIPRect.width / (DPIRect.right - DPIRect.left);
+			scale_y = DIPRect.height / (DPIRect.bottom - DPIRect.top);
+
+			D2D1_GRADIENT_STOP gStops[2]{};
+			ID2D1GradientStopCollection* gColl{ nullptr };
+
+			gStops[0].position = 0;
+			gStops[0].color = D2D1::ColorF(D2D1::ColorF::DarkGray);
+			gStops[1].position = 1.0f;
+			gStops[0].color = D2D1::ColorF(D2D1::ColorF::Brown);
+
+			hr = Draw->CreateGradientStopCollection(gStops, 2, &gColl);
+			if (hr != S_OK)
+			{
+				LogErr(L"Error creating D2D1GradientStopCollection !");
+				ErrExit(eD2D);
+			}
+
+			if (gColl)
+			{
+				hr = Draw->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(b1Rect.left +
+					(b1Rect.right - b1Rect.left) / 2.0f, 25.0f), D2D1::Point2F(0, 0), b1Rect.left +
+					(b1Rect.right - b1Rect.left) / 2.0f, 25.0f), gColl, &b1BckgBrush);
+
+				hr = Draw->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(b2Rect.left +
+					(b2Rect.right - b2Rect.left) / 2.0f, 25.0f), D2D1::Point2F(0, 0), b2Rect.left +
+					(b2Rect.right - b2Rect.left) / 2.0f, 25.0f), gColl, &b2BckgBrush);
+			
+				hr = Draw->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(b3Rect.left +
+					(b3Rect.right - b3Rect.left) / 2.0f, 25.0f), D2D1::Point2F(0, 0), b3Rect.left +
+					(b3Rect.right - b3Rect.left) / 2.0f, 25.0f), gColl, &b3BckgBrush);
+				if (hr != S_OK)
+				{
+					LogErr(L"Error creating D2D1RadialGradientBrushes !");
+					ErrExit(eD2D);
+				}
+
+				if (!FreeMem(&gColl))
+				{
+					LogErr(L"Error releasing gColl !");
+					ErrExit(eD2D);
+				}
+			}
+
+			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::DodgerBlue), &statBrush);
+			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Lime), &txtBrush);
+			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::DarkOrange), &hgltBrush);
+			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::DarkOrchid), &inactBrush);
+			if (hr != S_OK)
+			{
+				LogErr(L"Error creating D2D1SolidColorBrushes !");
+				ErrExit(eD2D);
+			}
+
+			bmpBullet = Load(L".\\res\\img\\bullet.png", Draw);
+			if (!bmpBullet)
+			{
+				LogErr(L"Error loading bmpBullet !");
+				ErrExit(eD2D);
+			}
+			bmpLogo = Load(L".\\res\\img\\field\\logos\\start.png", Draw);
+			if (!bmpLogo)
+			{
+				LogErr(L"Error loading bmpLogo !");
+				ErrExit(eD2D);
+			}
+			bmpWin = Load(L".\\res\\img\\field\\logos\\win.png", Draw);
+			if (!bmpWin)
+			{
+				LogErr(L"Error loading bmpWin !");
+				ErrExit(eD2D);
+			}
+			bmpLoose = Load(L".\\res\\img\\field\\logos\\loose.png", Draw);
+			if (!bmpLoose)
+			{
+				LogErr(L"Error loading bmpLoose !");
+				ErrExit(eD2D);
+			}
+			bmpRecord = Load(L".\\res\\img\\field\\logos\\record.png", Draw);
+			if (!bmpRecord)
+			{
+				LogErr(L"Error loading bmpRecord !");
+				ErrExit(eD2D);
+			}
+			bmpLevel = Load(L".\\res\\img\\field\\logos\\level.png", Draw);
+			if (!bmpLevel)
+			{
+				LogErr(L"Error loading bmpLevel !");
+				ErrExit(eD2D);
+			}
+
+			bmpGoldUp = Load(L".\\res\\img\\field\\gold.png", Draw);
+			if (!bmpGoldUp)
+			{
+				LogErr(L"Error loading bmpGoldUp !");
+				ErrExit(eD2D);
+			}
+			bmpGoldDown = Load(L".\\res\\img\\field\\gold_d.png", Draw);
+			if (!bmpGoldDown)
+			{
+				LogErr(L"Error loading bmpGoldDown !");
+				ErrExit(eD2D);
+			}
+
+			bmpSilverUp = Load(L".\\res\\img\\field\\Silver.png", Draw);
+			if (!bmpSilverUp)
+			{
+				LogErr(L"Error loading bmpSilverUp !");
+				ErrExit(eD2D);
+			}
+			bmpSilverDown = Load(L".\\res\\img\\field\\Silver_d.png", Draw);
+			if (!bmpSilverDown)
+			{
+				LogErr(L"Error loading bmpSilverDown !");
+				ErrExit(eD2D);
+			}
+
+			bmpArmor = Load(L".\\res\\img\\assets\\armor.png", Draw);
+			if (!bmpArmor)
+			{
+				LogErr(L"Error loading bmpArmor !");
+				ErrExit(eD2D);
+			}
+			bmpLifes = Load(L".\\res\\img\\assets\\life.png", Draw);
+			if (!bmpLifes)
+			{
+				LogErr(L"Error loading bmpLifes !");
+				ErrExit(eD2D);
+			}
+			bmpGun = Load(L".\\res\\img\\assets\\gun.png", Draw);
+			if (!bmpGun)
+			{
+				LogErr(L"Error loading bmpGun !");
+				ErrExit(eD2D);
+			}
+			bmpPoints = Load(L".\\res\\img\\assets\\points.png", Draw);
+			if (!bmpPoints)
+			{
+				LogErr(L"Error loading bmpPoints !");
+				ErrExit(eD2D);
+			}
+
+			for (int i = 0; i < 18; ++i)
+			{
+				wchar_t name[200]{ L".\\res\\img\\field\\caves\\1\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpCave1[i] = Load(name, Draw);
+				if (!bmpCave1[i])
+				{
+					LogErr(L"Error loading bmpCave1 image set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 111; ++i)
+			{
+				wchar_t name[200]{ L".\\res\\img\\field\\caves\\2\\0" };
+				wchar_t add[5]{ L"\0" };
+
+				if (i < 10)wcscat_s(name, L"\00");
+				else if (i < 100)wcscat_s(name, L"\0");
+
+				wsprintf(add, L"%d", i);
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpCave2[i] = Load(name, Draw);
+				if (!bmpCave2[i])
+				{
+					LogErr(L"Error loading bmpCave2 image set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 29; ++i)
+			{
+				wchar_t name[200]{ L".\\res\\img\\field\\caves\\3\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpCave3[i] = Load(name, Draw);
+				if (!bmpCave3[i])
+				{
+					LogErr(L"Error loading bmpCave3 image set !");
+					ErrExit(eD2D);
+				}
+			}
+
+			for (int i = 0; i < 40; ++i)
+			{
+				wchar_t name[200]{ L".\\res\\img\\field\\intro\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpIntro[i] = Load(name, Draw);
+				if (!bmpIntro[i])
+				{
+					LogErr(L"Error loading bmpIntro image set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 81; ++i)
+			{
+				wchar_t name[200]{ L".\\res\\img\\field\\pause\\0" };
+				wchar_t add[5]{ L"\0" };
+
+				if (i < 10)wcscat_s(name, L"\0");
+				
+				wsprintf(add, L"%d", i);
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpPause[i] = Load(name, Draw);
+				if (!bmpPause[i])
+				{
+					LogErr(L"Error loading bmpPause image set !");
+					ErrExit(eD2D);
+				}
+			}
+
+			for (int i = 0; i < 61; ++i)
+			{
+				wchar_t name[200]{ L".\\res\\img\\hero\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpHero[i] = Load(name, Draw);
+				if (!bmpHero[i])
+				{
+					LogErr(L"Error loading bmpHero image set !");
+					ErrExit(eD2D);
+				}
+			}
+
+			for (int i = 0; i < 4; ++i)
+			{
+				wchar_t name[200]{ L".\\res\\img\\evils\\battlecruiser\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpCruiser[i] = Load(name, Draw);
+				if (!bmpCruiser[i])
+				{
+					LogErr(L"Error loading bmpCruiser image set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 10; ++i)
+			{
+				wchar_t name[200]{ L".\\res\\img\\evils\\small\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpSmallFighter[i] = Load(name, Draw);
+				if (!bmpSmallFighter[i])
+				{
+					LogErr(L"Error loading bmpSmallFighter image set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 6; ++i)
+			{
+				wchar_t name[200]{ L".\\res\\img\\evils\\fighter\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpFighter[i] = Load(name, Draw);
+				if (!bmpFighter[i])
+				{
+					LogErr(L"Error loading bmpFighter image set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 6; ++i)
+			{
+				wchar_t name[200]{ L".\\res\\img\\evils\\boss1\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpBoss1[i] = Load(name, Draw);
+				if (!bmpBoss1[i])
+				{
+					LogErr(L"Error loading bmpBoss1 image set !");
+					ErrExit(eD2D);
+				}
+			}
+			for (int i = 0; i < 2; ++i)
+			{
+				wchar_t name[200]{ L".\\res\\img\\evils\\boss2\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpBoss2[i] = Load(name, Draw);
+				if (!bmpBoss2[i])
+				{
+					LogErr(L"Error loading bmpBoss2 image set !");
+					ErrExit(eD2D);
+				}
+			}
+
+			for (int i = 0; i < 24; ++i)
+			{
+				wchar_t name[200]{ L".\\res\\img\\explosion\\" };
+				wchar_t add[5]{ L"\0" };
+
+				wsprintf(add, L"%d", i);
+				wcscat_s(name, add);
+				wcscat_s(name, L".png");
+
+				bmpExplosion[i] = Load(name, Draw);
+				if (!bmpExplosion[i])
+				{
+					LogErr(L"Error loading bmpExplosion image set !");
+					ErrExit(eD2D);
+				}
+			}
+		}
+
+		if (sound)PlaySound(L".\\res\\snd\\intro.wav", NULL, SND_ASYNC);
+		for (int i = 0; i < 250; ++i)
+		{
+			Draw->BeginDraw();
+			Draw->DrawBitmap(bmpIntro[Intro->get_frame()], Intro->rect);
+			Draw->DrawBitmap(bmpLogo, FULL_SCREEN);
+			Draw->EndDraw();
+		}
+		if (sound)PlaySound(L".\\res\\snd\\boom.wav", NULL, SND_SYNC);
+		else Sleep(3000);
+	}
+}
 
 int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPWSTR lpCmdLine, _In_ int nCmdShow)
 {
@@ -674,7 +1086,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 		ErrExit(eClass);
 	}
 	
-
+	CreateResources();
 
 
 
