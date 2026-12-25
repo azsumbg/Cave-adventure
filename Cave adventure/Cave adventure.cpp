@@ -62,9 +62,9 @@ D2D1_RECT_F b1Rect{ 50.0f, 10.0f, scr_width / 3.0f - 50.0f, 40.0f };
 D2D1_RECT_F b2Rect{ scr_width / 3.0f + 50.0f, 10.0f, scr_width * 2.0f / 3.0f - 50.0f,  40.0f };
 D2D1_RECT_F b3Rect{ scr_width * 2.0f / 3.0f + 50.0f, 10.0f, scr_width - 50.0f, 40.0f };
 
-D2D1_RECT_F b1TxtRect{ 70.0f, 15.0f, scr_width / 3.0f - 50.0f, 40.0f };
-D2D1_RECT_F b2TxtRect{ scr_width / 3.0f + 70.0f, 15.0f, scr_width * 2.0f / 3.0f - 50.0f,  40.0f };
-D2D1_RECT_F b3TxtRect{ scr_width * 2.0f / 3.0f + 60.0f, 15.0f, scr_width - 50.0f, 40.0f };
+D2D1_RECT_F b1TxtRect{ 90.0f, 15.0f, scr_width / 3.0f - 50.0f, 40.0f };
+D2D1_RECT_F b2TxtRect{ scr_width / 3.0f + 90.0f, 15.0f, scr_width * 2.0f / 3.0f - 50.0f,  40.0f };
+D2D1_RECT_F b3TxtRect{ scr_width * 2.0f / 3.0f + 70.0f, 15.0f, scr_width - 50.0f, 40.0f };
 
 bool pause = false;
 bool sound = true;
@@ -561,7 +561,7 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 						b3Hglt = true;
 					}
 				}
-				else if (b3Hglt || b2Hglt || b3Hglt)
+				else if (b1Hglt || b2Hglt || b3Hglt)
 				{
 					if (sound)mciSendString(L"play .\\res\\snd\\click.wav", NULL, NULL, NULL);
 					b1Hglt = false;
@@ -574,7 +574,7 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 			}
 			else
 			{
-				if (b3Hglt || b2Hglt || b3Hglt)
+				if (b1Hglt || b2Hglt || b3Hglt)
 				{
 					if (sound)mciSendString(L"play .\\res\\snd\\click.wav", NULL, NULL, NULL);
 					b1Hglt = false;
@@ -595,7 +595,7 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 				pause = true;
 			}
 
-			if (b3Hglt || b2Hglt || b3Hglt)
+			if (b1Hglt || b2Hglt || b3Hglt)
 			{
 				if (sound)mciSendString(L"play .\\res\\snd\\click.wav", NULL, NULL, NULL);
 				b1Hglt = false;
@@ -882,8 +882,8 @@ void CreateResources()
 				wchar_t name[200]{ L".\\res\\img\\field\\caves\\2\\0" };
 				wchar_t add[5]{ L"\0" };
 
-				if (i < 10)wcscat_s(name, L"\00");
-				else if (i < 100)wcscat_s(name, L"\0");
+				if (i < 10)wcscat_s(name, L"00");
+				else if (i < 100)wcscat_s(name, L"0");
 
 				wsprintf(add, L"%d", i);
 				wcscat_s(name, add);
@@ -934,7 +934,7 @@ void CreateResources()
 				wchar_t name[200]{ L".\\res\\img\\field\\pause\\0" };
 				wchar_t add[5]{ L"\0" };
 
-				if (i < 10)wcscat_s(name, L"\0");
+				if (i < 10)wcscat_s(name, L"0");
 				
 				wsprintf(add, L"%d", i);
 				wcscat_s(name, add);
@@ -1064,6 +1064,28 @@ void CreateResources()
 			}
 		}
 
+		hr = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>
+			(&iWriteFactory));
+		if (hr != S_OK)
+		{
+			LogErr(L"Error creating main D2D1WriteFactory !");
+			ErrExit(eD2D);
+		}
+		if (iWriteFactory)
+		{
+			hr = iWriteFactory->CreateTextFormat(L"GNABRI", NULL, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_OBLIQUE,
+				DWRITE_FONT_STRETCH_NORMAL, 16.0f, L"", &nrmFormat);
+			hr = iWriteFactory->CreateTextFormat(L"GNABRI", NULL, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_OBLIQUE,
+				DWRITE_FONT_STRETCH_NORMAL, 32.0f, L"", &midFormat);
+			hr = iWriteFactory->CreateTextFormat(L"GNABRI", NULL, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_OBLIQUE,
+				DWRITE_FONT_STRETCH_NORMAL, 72.0f, L"", &bigFormat);
+			if (hr != S_OK)
+			{
+				LogErr(L"Error creating main D2D1WriteFactory text formats!");
+				ErrExit(eD2D);
+			}
+		}
+
 		if (sound)PlaySound(L".\\res\\snd\\intro.wav", NULL, SND_ASYNC);
 		for (int i = 0; i < 250; ++i)
 		{
@@ -1088,6 +1110,35 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 	
 	CreateResources();
 
+	while (bMsg.message != WM_QUIT)
+	{
+		if ((bRet = PeekMessage(&bMsg, NULL, NULL, NULL, PM_REMOVE)) != 0)
+		{
+			if (bRet == -1)ErrExit(eMsg);
+
+			TranslateMessage(&bMsg);
+			DispatchMessage(&bMsg);
+		}
+
+		if (pause)
+		{
+			if (show_help)continue;
+			if (bigFormat && txtBrush)
+			{
+				Draw->BeginDraw();
+				Draw->DrawBitmap(bmpPause[Pause->get_frame()], Pause->rect);
+				Draw->DrawTextW(L"ПАУЗА", 6, bigFormat, D2D1::RectF(scr_width / 2.0f - 50.0f, scr_height / 2.0f - 100.f, 
+					scr_width, scr_height), txtBrush);
+				Draw->EndDraw();
+				continue;
+			}
+		}
+
+	////////////////////////////////////////////////
+
+		
+		
+		
 
 
 
@@ -1095,6 +1146,83 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
 
 
+
+
+
+
+
+
+
+
+	// DRAW THINGS ***********************************
+
+		Draw->BeginDraw();
+
+		if (!bFields.empty())
+		{
+			for (int i = 0; i < bFields.size(); ++i)
+			{
+				switch (bFields[i]->type)
+				{
+				case fields::cave1:
+					Draw->DrawBitmap(bmpCave1[bFields[i]->get_frame()], bFields[i]->rect);
+					break;
+
+				case fields::cave2:
+					Draw->DrawBitmap(bmpCave2[bFields[i]->get_frame()], bFields[i]->rect);
+					break;
+
+				case fields::cave3:
+					Draw->DrawBitmap(bmpCave3[bFields[i]->get_frame()], bFields[i]->rect);
+					break;
+				}
+			}
+		}
+
+		if (Hero && txtBrush)
+		{
+			if (Hero->get_move_angle() != 0)Draw->SetTransform(D2D1::Matrix3x2F::Rotation(Hero->get_move_angle(), Hero->center));
+
+			Draw->DrawBitmap(bmpHero[Hero->get_frame()], Hero->rect);
+
+			Draw->DrawLine(D2D1::Point2F(Hero->start.x + 20.0f, Hero->end.y + 8.0f),
+				D2D1::Point2F(Hero->start.x + 10.0f + Hero->lifes / 2.0f, Hero->end.y + 8.0f), txtBrush, 5.0f);
+
+			if (Hero->get_move_angle() != 0)Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, Hero->center));
+		}
+
+
+
+
+
+	//////////////////////////////////////////////////
+
+		if (nrmFormat && statBrush && txtBrush && hgltBrush && inactBrush && b1BckgBrush && b2BckgBrush && b3BckgBrush)
+		{
+			Draw->FillRectangle(D2D1::RectF(0, 0, scr_width, 50.0f), statBrush);
+			Draw->FillRectangle(D2D1::RectF(0, ground, scr_width, scr_height), statBrush);
+
+			Draw->FillRoundedRectangle(D2D1::RoundedRect(b1Rect, 15.0f, 20.0f), b1BckgBrush);
+			Draw->FillRoundedRectangle(D2D1::RoundedRect(b2Rect, 15.0f, 20.0f), b2BckgBrush);
+			Draw->FillRoundedRectangle(D2D1::RoundedRect(b3Rect, 15.0f, 20.0f), b3BckgBrush);
+
+			if (name_set)Draw->DrawTextW(L"ИМЕ НА ПИЛОТ", 13, nrmFormat, b1TxtRect, inactBrush);
+			else
+			{
+				if (!b1Hglt)Draw->DrawTextW(L"ИМЕ НА ПИЛОТ", 13, nrmFormat, b1TxtRect, txtBrush);
+				else Draw->DrawTextW(L"ИМЕ НА ПИЛОТ", 13, nrmFormat, b1TxtRect, hgltBrush);
+			}
+			if (!b2Hglt)Draw->DrawTextW(L"ЗВУЦИ ON / OFF", 15, nrmFormat, b2TxtRect, txtBrush);
+			else Draw->DrawTextW(L"ЗВУЦИ ON / OFF", 15, nrmFormat, b2TxtRect, hgltBrush);
+			if (!b3Hglt)Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmFormat, b3TxtRect, txtBrush);
+			else Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmFormat, b3TxtRect, hgltBrush);
+		}
+
+		Draw->EndDraw();
+
+
+
+	}
 
 	ReleaseResources();
 
