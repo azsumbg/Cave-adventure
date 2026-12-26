@@ -135,6 +135,8 @@ public:
 			++frame;
 			if (frame > 23)frame = -1;
 		}
+
+		return frame;
 	}
 };
 
@@ -1270,7 +1272,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			bFields.push_back(cave::FIELD::create(static_cast<fields>(RandIt(0, 2)), bFields.back()->end.x, sky));
 		}
 
-		if (bObstacles.size() < 20 + level && RandIt(0, 500) == 66)
+		if (bObstacles.size() < 20 + level && RandIt(0, 200) == 66)
 		{
 			cave::FIELD* dummy{ nullptr };
 
@@ -1313,7 +1315,21 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
-
+		if (!bObstacles.empty() && Hero)
+		{
+			for (int i = 0; i < bObstacles.size(); ++i)
+			{
+				if (cave::Intersect(bObstacles[i]->rect, Hero->rect))
+				{
+					bExplosions.push_back(EXPLOSION(Hero->start.x, Hero->start.y));
+					Hero->Release();
+					Hero = nullptr;
+					hero_killed = true;
+					if (sound)mciSendString(L"play .\\res\\snd\\explosion.wav", NULL, NULL, NULL);
+					break;
+				}
+			}
+		}
 
 
 
@@ -1369,6 +1385,30 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 		if (!bHeroShots.empty())
 			for (int i = 0; i < bHeroShots.size(); ++i)
 				Draw->DrawBitmap(bmpBullet, bHeroShots[i]->rect);
+		if (!bEvilShots.empty())
+			for (int i = 0; i < bEvilShots.size(); ++i)
+				Draw->DrawBitmap(bmpBullet, bEvilShots[i]->rect);
+
+		if (!bExplosions.empty())
+		{
+			for (int i = 0; i < bExplosions.size(); ++i)
+			{
+				int aframe = bExplosions[i].get_frame();
+
+				if (aframe < 0)
+				{
+					bExplosions.erase(i);
+					if (hero_killed)
+					{
+						Draw->EndDraw();
+						GameOver();
+					}
+					break;
+				}
+				
+				Draw->DrawBitmap(bmpExplosion[aframe], bExplosions[i].rect);
+			}
+		}
 		
 		
 		if (!bObstacles.empty())
