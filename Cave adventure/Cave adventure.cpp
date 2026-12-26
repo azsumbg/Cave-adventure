@@ -350,7 +350,7 @@ void InitGame()
 
 	distance = 0;
 
-	nature_dir = dirs::stop;
+	nature_dir = dirs::left;
 
 	bExplosions.clear();
 
@@ -499,6 +499,7 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 
 	case WM_CLOSE:
 		pause = true;
+		if (sound)mciSendString(L"play .\\res\\snd\\exclamation.wav", NULL, NULL, NULL);
 		if (MessageBox(hwnd, L"Прогресът по тази игра ще бъде загубен !\n\nНаистина ли излизаш ?",
 			L"Изход !", MB_YESNO | MB_APPLMODAL | MB_ICONQUESTION) == IDNO)
 		{
@@ -614,6 +615,7 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 		{
 		case mNew:
 			pause = true;
+			if (sound)mciSendString(L"play .\\res\\snd\\exclamation.wav", NULL, NULL, NULL);
 			if (MessageBox(hwnd, L"Прогресът по тази игра ще бъде загубен !\n\nНаистина ли рестартираш ?",
 				L"Рестарт !", MB_YESNO | MB_APPLMODAL | MB_ICONQUESTION) == IDNO)
 			{
@@ -625,6 +627,7 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 
 		case mLvl:
 			pause = true;
+			if (sound)mciSendString(L"play .\\res\\snd\\exclamation.wav", NULL, NULL, NULL);
 			if (MessageBox(hwnd, L"Бонусът за това ниво ще бъде загубен !\n\nНаистина ли прескачаш ниво ?",
 				L"Прескачане !", MB_YESNO | MB_APPLMODAL | MB_ICONQUESTION) == IDNO)
 			{
@@ -643,7 +646,81 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 		}
 		break;
 
+	case WM_LBUTTONDOWN:
+		if (HIWORD(lParam) * scale_y <= 50)
+		{
+			if (LOWORD(lParam) * scale_x >= b1Rect.left && LOWORD(lParam) * scale_x <= b1Rect.right)
+			{
+				if (name_set)
+				{
+					if (sound)mciSendString(L"play .\\res\\snd\\negative.wav", NULL, NULL, NULL);
+					break;
+				}
 
+				if (sound)mciSendString(L"play .\\res\\snd\\select.wav", NULL, NULL, NULL);
+
+				if (DialogBox(bIns, MAKEINTRESOURCE(IDD_PLAYER), hwnd, &DlgProc) == IDOK)
+				{
+					name_set = true;
+					std::wofstream config(config_file);
+					config << sound << std::endl;
+					for (int i = 0; i < 16; ++i)config << static_cast<int>(current_player[i]) << std::endl;
+					config.close();
+					break;
+				}
+			}
+			else if (LOWORD(lParam) * scale_x >= b2Rect.left && LOWORD(lParam) * scale_x <= b2Rect.right)
+			{
+				mciSendString(L"play .\\res\\snd\\select.wav", NULL, NULL, NULL);
+
+				if (sound)
+				{
+					sound = false;
+					PlaySound(NULL, NULL, NULL);
+					std::wofstream config(config_file);
+					config << sound << std::endl;
+					for (int i = 0; i < 16; ++i)config << static_cast<int>(current_player[i]) << std::endl;
+					config.close();
+					break;
+				}
+				else
+				{
+					sound = true;
+					PlaySound(sound_file, NULL, SND_ASYNC | SND_LOOP);
+					std::wofstream config(config_file);
+					config << sound << std::endl;
+					for (int i = 0; i < 16; ++i)config << static_cast<int>(current_player[i]) << std::endl;
+					config.close();
+					break;
+				}
+			}
+			else if (LOWORD(lParam) * scale_x >= b3Rect.left && LOWORD(lParam) * scale_x <= b3Rect.right)
+			{
+
+			}
+		}
+		else if (Hero)
+		{
+			bHeroShots.push_back(cave::SHOT::create(Hero->center.x, Hero->center.y, Hero->get_move_ex(),
+				Hero->get_move_ey(), Hero->damage));
+			if (sound)mciSendString(L"play .\\res\\snd\\shot.wav", NULL, NULL, NULL);
+		}
+		break;
+
+	case WM_RBUTTONDOWN:
+		if (!Hero)break;
+		else
+		{
+			if (Hero->moving)
+			{
+				Hero->moving = false;
+				break;
+			}
+			Hero->set_path(LOWORD(lParam)* scale_x, HIWORD(lParam)* scale_y);
+			Hero->set_move_angle();
+			Hero->moving = true;
+		}
+		break;
 
 	default: return DefWindowProc(hwnd, ReceivedMsg, wParam, lParam);
 	}
@@ -1127,7 +1204,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			{
 				Draw->BeginDraw();
 				Draw->DrawBitmap(bmpPause[Pause->get_frame()], Pause->rect);
-				Draw->DrawTextW(L"ПАУЗА", 6, bigFormat, D2D1::RectF(scr_width / 2.0f - 50.0f, scr_height / 2.0f - 100.f, 
+				Draw->DrawTextW(L"ПАУЗА", 6, bigFormat, D2D1::RectF(scr_width / 2.0f - 100.0f, scr_height / 2.0f - 50.f, 
 					scr_width, scr_height), txtBrush);
 				Draw->EndDraw();
 				continue;
@@ -1136,9 +1213,29 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
 	////////////////////////////////////////////////
 
+		if (Hero)
+		{
+			if (Hero->moving)
+			{
+				Hero->move(level);
+				if (Hero->center.x <= 200.0f && Hero->center.x > Hero->get_move_ex())nature_dir = dirs::right;
+			}
 		
 		
+		}
 		
+		if (!bHeroShots.empty())
+		{
+			for (cave::BAG<cave::SHOT*>::iterator shot = bHeroShots.begin(); shot < bHeroShots.end(); ++shot)
+			{
+				if (!(*shot)->move(level))
+				{
+					(*shot)->Release();
+					bHeroShots.erase(shot);
+					break;
+				}
+			}
+		}
 
 
 
@@ -1179,7 +1276,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
-		if (Hero && txtBrush)
+		if (Hero && txtBrush && nrmFormat)
 		{
 			if (Hero->get_move_angle() != 0)Draw->SetTransform(D2D1::Matrix3x2F::Rotation(Hero->get_move_angle(), Hero->center));
 
@@ -1187,11 +1284,24 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
 			Draw->DrawLine(D2D1::Point2F(Hero->start.x + 20.0f, Hero->end.y + 8.0f),
 				D2D1::Point2F(Hero->start.x + 10.0f + Hero->lifes / 2.0f, Hero->end.y + 8.0f), txtBrush, 5.0f);
+			
+			int result = 0;
+			for (int i = 0; i < 16; ++i)
+			{
+				if (current_player[i] != 0)++result;
+				else break;
+			}
+
+			Draw->DrawTextW(current_player, result, nrmFormat, D2D1::RectF(Hero->start.x + 20.0f,
+				Hero->start.y - 20.0f, Hero->end.x, Hero->start.y), txtBrush);
 
 			if (Hero->get_move_angle() != 0)Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, Hero->center));
 		}
 
-
+		if (!bHeroShots.empty())
+			for (int i = 0; i < bHeroShots.size(); ++i)
+				Draw->DrawBitmap(bmpBullet, bHeroShots[i]->rect);
+		
 
 
 

@@ -439,7 +439,8 @@ namespace cave
 		{
 		private:
 			T* it_ptr = nullptr;
-			BAG<T> my_bag;
+			T* container_ptr{ nullptr };
+			size_t container_size{ 1 };
 
 		public:
 			friend class BAG<T>;
@@ -454,12 +455,14 @@ namespace cave
 			{
 				it_ptr = init_pointer;
 
-				my_bag = init_bag;
+				container_ptr = init_bag.mPtr;
+
+				container_size = init_bag.next_pos;
 			}
 
 			iterator& operator++()
 			{
-				if (it_ptr >= my_bag.mPtr + my_bag.next_pos)throw EXCEPTION(ERR_ITERATOR);
+				if (it_ptr >= container_ptr + container_size)throw EXCEPTION(ERR_ITERATOR);
 
 				++it_ptr;
 				return (*this);
@@ -475,7 +478,7 @@ namespace cave
 
 			iterator& operator--()
 			{
-				if (it_ptr <= my_bag.mPtr)throw EXCEPTION(ERR_ITERATOR);
+				if (it_ptr <= container_ptr)throw EXCEPTION(ERR_ITERATOR);
 
 				--it_ptr;
 				return (*this);
@@ -491,7 +494,7 @@ namespace cave
 
 			iterator& operator+ (size_t index)
 			{
-				if (it_ptr >= my_bag.mPtr + my_bag.next_pos)throw EXCEPTION(ERR_ITERATOR);
+				if (it_ptr >= container_ptr + container_size)throw EXCEPTION(ERR_ITERATOR);
 
 				it_ptr += index;
 
@@ -499,7 +502,7 @@ namespace cave
 			}
 			iterator& operator+= (size_t index)
 			{
-				if (it_ptr >= my_bag.mPtr + my_bag.next_pos)throw EXCEPTION(ERR_ITERATOR);
+				if (it_ptr >= container_ptr + container_size)throw EXCEPTION(ERR_ITERATOR);
 
 				it_ptr += index;
 
@@ -508,7 +511,7 @@ namespace cave
 
 			iterator& operator- (size_t index)
 			{
-				if (it_ptr <= my_bag.mPtr)throw EXCEPTION(ERR_ITERATOR);
+				if (it_ptr <= container_ptr)throw EXCEPTION(ERR_ITERATOR);
 
 				it_ptr -= index;
 
@@ -516,7 +519,7 @@ namespace cave
 			}
 			iterator& operator-= (size_t index)
 			{
-				if (it_ptr <= my_bag.mPtr)throw EXCEPTION(ERR_ITERATOR);
+				if (it_ptr <= container_ptr)throw EXCEPTION(ERR_ITERATOR);
 
 				it_ptr -= index;
 
@@ -712,6 +715,9 @@ namespace cave
 		int get_frame();
 
 		void move(float gear);
+
+		float get_move_ex() const;
+		float get_move_ey() const;
 
 		void Release();
 
