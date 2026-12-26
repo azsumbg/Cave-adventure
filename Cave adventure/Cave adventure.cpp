@@ -1258,7 +1258,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 				}
 			}
 		}
-
 		if (need_cave_left)
 		{
 			need_cave_left = false;
@@ -1271,8 +1270,48 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			bFields.push_back(cave::FIELD::create(static_cast<fields>(RandIt(0, 2)), bFields.back()->end.x, sky));
 		}
 
+		if (bObstacles.size() < 20 + level && RandIt(0, 500) == 66)
+		{
+			cave::FIELD* dummy{ nullptr };
 
+			fields ttype = static_cast<fields>(RandIt(3, 6));
 
+			if (ttype == fields::gold_stalactyte || ttype == fields::silver_stalactyte)
+				dummy = cave::FIELD::create(ttype, scr_width + RandIt(0.0f, 300.0f), sky);
+			else if (ttype == fields::gold_stalagmyte)
+				dummy = cave::FIELD::create(ttype, scr_width + RandIt(0.0f, 300.0f), ground - 250.0f);
+			else if (ttype == fields::silver_stalagmyte)
+				dummy = cave::FIELD::create(ttype, scr_width + RandIt(0.0f, 300.0f), ground - 200.0f);
+		
+			bool is_ok = true;
+			
+			if (!bObstacles.empty())
+			{
+				for (int i = 0; i < bObstacles.size(); ++i)
+				{
+					if (cave::Intersect(bObstacles[i]->rect, dummy->rect))
+					{
+						is_ok = false;
+						break;
+					}
+				}
+			}
+		
+			if (is_ok)bObstacles.push_back(dummy);
+		}
+
+		if (!bObstacles.empty())
+		{
+			for (cave::BAG<cave::FIELD*>::iterator obstacle = bObstacles.begin(); obstacle < bObstacles.end(); ++obstacle)
+			{
+				if (!(*obstacle)->move(level, nature_dir))
+				{
+					(*obstacle)->Release();
+					bObstacles.erase(obstacle);
+					break;
+				}
+			}
+		}
 
 
 
@@ -1331,6 +1370,31 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			for (int i = 0; i < bHeroShots.size(); ++i)
 				Draw->DrawBitmap(bmpBullet, bHeroShots[i]->rect);
 		
+		
+		if (!bObstacles.empty())
+		{
+			for (int i = 0; i < bObstacles.size(); ++i)
+			{
+				switch (bObstacles[i]->type)
+				{
+				case fields::gold_stalactyte:
+					Draw->DrawBitmap(bmpGoldUp, bObstacles[i]->rect);
+					break;
+
+				case fields::silver_stalactyte:
+					Draw->DrawBitmap(bmpSilverUp, bObstacles[i]->rect);
+					break;
+
+				case fields::gold_stalagmyte:
+					Draw->DrawBitmap(bmpGoldDown, bObstacles[i]->rect);
+					break;
+
+				case fields::silver_stalagmyte:
+					Draw->DrawBitmap(bmpSilverDown, bObstacles[i]->rect);
+					break;
+				}
+			}
+		}
 
 
 
