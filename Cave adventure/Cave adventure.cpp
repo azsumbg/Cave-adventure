@@ -1237,10 +1237,39 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
+		if (!bFields.empty())
+		{
+			for (cave::BAG<cave::FIELD*>::iterator field = bFields.begin(); field < bFields.end(); ++field)
+			{
+				if (!(*field)->move(level, nature_dir))
+				{
+					switch (nature_dir)
+					{
+					case dirs::left:
+						need_cave_right = true;
+						bFields.erase(0);
+						break;
 
+					case dirs::right:
+						need_cave_left = true;
+						bFields.erase(bFields.size() - 1);
+						break;
+					}
+				}
+			}
+		}
 
+		if (need_cave_left)
+		{
+			need_cave_left = false;
+			bFields.push_front(cave::FIELD::create(static_cast<fields>(RandIt(0, 2)), bFields.front()->start.x - scr_width, sky));
 
-
+		}
+		if (need_cave_right)
+		{
+			need_cave_left = false;
+			bFields.push_back(cave::FIELD::create(static_cast<fields>(RandIt(0, 2)), bFields.back()->end.x, sky));
+		}
 
 
 
