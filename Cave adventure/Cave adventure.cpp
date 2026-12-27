@@ -703,8 +703,9 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 		}
 		else if (Hero)
 		{
-			bHeroShots.push_back(cave::SHOT::create(Hero->center.x, Hero->center.y, Hero->get_move_ex(),
-				Hero->get_move_ey(), Hero->damage));
+			bHeroShots.push_back(cave::SHOT::create(Hero->start.x, Hero->start.y, Hero->shoot_target_x,
+				Hero->shoot_target_y, Hero->damage));
+
 			if (sound)mciSendString(L"play .\\res\\snd\\shot.wav", NULL, NULL, NULL);
 		}
 		break;
@@ -713,13 +714,10 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 		if (!Hero)break;
 		else
 		{
-			if (Hero->moving)
-			{
-				Hero->moving = false;
-				break;
-			}
 			Hero->set_path(LOWORD(lParam)* scale_x, HIWORD(lParam)* scale_y);
 			Hero->set_move_angle();
+			Hero->shoot_target_x = Hero->get_move_ex();
+			Hero->shoot_target_y = Hero->get_move_ey();
 			Hero->moving = true;
 		}
 		break;
@@ -1238,6 +1236,18 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 				}
 			}
 		}
+		if (!bEvilShots.empty())
+		{
+			for (cave::BAG<cave::SHOT*>::iterator shot = bEvilShots.begin(); shot < bEvilShots.end(); ++shot)
+			{
+				if (!(*shot)->move(level))
+				{
+					(*shot)->Release();
+					bEvilShots.erase(shot);
+					break;
+				}
+			}
+		}
 
 		if (!bFields.empty())
 		{
@@ -1284,9 +1294,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 				dummy = cave::FIELD::create(ttype, scr_width + RandIt(0.0f, 300.0f), ground - 250.0f);
 			else if (ttype == fields::silver_stalagmyte)
 				dummy = cave::FIELD::create(ttype, scr_width + RandIt(0.0f, 300.0f), ground - 200.0f);
-		
+
 			bool is_ok = true;
-			
+
 			if (!bObstacles.empty())
 			{
 				for (int i = 0; i < bObstacles.size(); ++i)
@@ -1298,7 +1308,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 					}
 				}
 			}
-		
+
 			if (is_ok)bObstacles.push_back(dummy);
 		}
 
@@ -1331,8 +1341,97 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
+		if (bEvils.size() < 4 + level && RandIt(0, 300) == 66)
+			bEvils.push_back(cave::EVIL::create(static_cast<evils>(0, 2), scr_width + RandIt(0.0f, 300.0f),
+				RandIt(sky, ground - 100.0f)));
 
+		if (!bEvils.empty() && Hero)
+		{
+			cave::BAG<D2D1_RECT_F> Obstacles(bObstacles.size());
+			cave::BAG<D2D1_RECT_F> Assets(bAssets.size());
 
+			if (!bObstacles.empty())
+				for (size_t i = 0; i < bObstacles.size(); ++i)Obstacles.push_back(bObstacles[i]->rect);
+			if (!bAssets.empty())
+				for (size_t i = 0; i < bAssets.size(); ++i)Assets.push_back(bAssets[i]->rect);
+
+			for (cave::BAG<cave::EVIL*>::iterator evil = bEvils.begin(); evil < bEvils.end(); ++evil)
+			{
+				cave::AINextMove((*evil), Assets, Obstacles, Hero->center);
+				
+				switch ((*evil)->action)
+				{
+				case actions::move:
+					(*evil)->move(level);
+					break;
+
+				case actions::patrol:
+					(*evil)->move(level);
+					break;
+
+				case actions::attack:
+					{
+						int adamage = (*evil)->attack();
+						if (adamage)bEvilShots.push_back(cave::SHOT::create((*evil)->center.x, (*evil)->center.y,
+							(*evil)->get_move_ex(), (*evil)->get_move_ey(), adamage));
+					}
+					break;
+				}
+			}
+		}
+
+		if (!bEvils.empty() && !bObstacles.empty())
+		{
+			for (cave::BAG<cave::EVIL*>::iterator evil = bEvils.begin(); evil < bEvils.end(); ++evil)
+			{
+				bool killed{ false };
+
+				for (cave::BAG<cave::FIELD*>::iterator obstacle = bObstacles.begin(); obstacle < bObstacles.end(); ++obstacle)
+				{
+					if (cave::Intersect((*evil)->rect, (*obstacle)->rect))
+					{
+						if (sound)mciSendString(L"play .\\res\\snd\\explosion.wav", NULL, NULL, NULL);
+						bExplosions.push_back(EXPLOSION((*evil)->start.x, (*evil)->start.y));
+						(*evil)->Release();
+						bEvils.erase(evil);
+						killed = true;
+						break;
+					}
+				}
+				if (killed)break;
+			}
+		}
+
+		if (!bEvils.empty() && !bHeroShots.empty())
+		{
+			bool killed = false;
+
+			for (cave::BAG<cave::EVIL*>::iterator evil = bEvils.begin(); evil < bEvils.end(); ++evil)
+			{
+				for (cave::BAG<cave::SHOT*>::iterator shot = bHeroShots.begin(); shot < bHeroShots.end(); ++shot)
+				{
+					if (cave::Intersect((*evil)->rect, (*shot)->rect))
+					{
+						(*evil)->lifes -= ((*shot)->damage - (*evil)->armor);
+						if ((*evil)->lifes > 0)bExplosions.push_back(EXPLOSION((*shot)->center.x, (*shot)->center.y, true));
+						else
+						{
+							score += 5 * (int)(level);
+							bExplosions.push_back(EXPLOSION((*evil)->start.x, (*evil)->start.y));
+							if (sound)mciSendString(L"play .\\res\\snd\\explosion.wav", NULL, NULL, NULL);
+							(*evil)->Release();
+							bEvils.erase(evil);
+							killed = true;
+						}
+						
+						(*shot)->Release();
+						bHeroShots.erase(shot);
+						break;
+					}
+				}
+				if (killed)break;
+			}
+		}
 
 
 	// DRAW THINGS ***********************************
@@ -1382,6 +1481,54 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			if (Hero->get_move_angle() != 0)Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, Hero->center));
 		}
 
+		if (!bEvils.empty())
+		{
+			for (int i = 0; i < bEvils.size(); ++i)
+			{
+				if (bEvils[i]->get_move_angle() != 0)
+					Draw->SetTransform(D2D1::Matrix3x2F::Rotation(bEvils[i]->get_move_angle(), bEvils[i]->center));
+
+				int aframe{ bEvils[i]->get_frame() };
+
+				switch (bEvils[i]->type)
+				{
+				case evils::boss1:
+					Draw->DrawBitmap(bmpBoss1[aframe], Resizer(bmpBoss1[aframe], bEvils[i]->start.x, bEvils[i]->start.y));
+					break;
+
+				case evils::boss2:
+					Draw->DrawBitmap(bmpBoss1[aframe], Resizer(bmpBoss2[aframe], bEvils[i]->start.x, bEvils[i]->start.y));
+					break;
+
+				case evils::cruiser:
+					Draw->DrawBitmap(bmpCruiser[aframe], Resizer(bmpBoss1[aframe], bEvils[i]->start.x, bEvils[i]->start.y));
+					break;
+
+				case evils::small_fighter:
+					Draw->DrawBitmap(bmpSmallFighter[aframe], Resizer(bmpBoss1[aframe], bEvils[i]->start.x, bEvils[i]->start.y));
+					break;
+
+				case evils::fighter:
+					Draw->DrawBitmap(bmpFighter[aframe], Resizer(bmpBoss1[aframe], bEvils[i]->start.x, bEvils[i]->start.y));
+					break;
+				}
+
+				if (hgltBrush)
+				{
+					if (bEvils[i]->type != evils::boss1 && bEvils[i]->type != evils::boss2)
+						Draw->DrawLine(D2D1::Point2F(bEvils[i]->start.x + 10.0f, bEvils[i]->start.y + 8.0f),
+							D2D1::Point2F(bEvils[i]->start.x + 10.0f + bEvils[i]->lifes / 1.5f, bEvils[i]->start.y + 8.0f),
+							hgltBrush, 5.0f);
+					else Draw->DrawLine(D2D1::Point2F(bEvils[i]->start.x + 10.0f, bEvils[i]->start.y + 8.0f),
+						D2D1::Point2F(bEvils[i]->start.x + 10.0f + bEvils[i]->lifes / 5.0f, bEvils[i]->start.y + 8.0f),
+						hgltBrush, 5.0f);
+				}
+
+				if (bEvils[i]->get_move_angle() != 0)
+					Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, bEvils[i]->center));
+			}
+		}
+
 		if (!bHeroShots.empty())
 			for (int i = 0; i < bHeroShots.size(); ++i)
 				Draw->DrawBitmap(bmpBullet, bHeroShots[i]->rect);
@@ -1409,7 +1556,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 				Draw->DrawBitmap(bmpExplosion[aframe], bExplosions[i].rect);
 			}
 		}
-		
 		
 		if (!bObstacles.empty())
 		{

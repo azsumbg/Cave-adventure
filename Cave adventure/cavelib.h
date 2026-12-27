@@ -78,7 +78,7 @@ namespace cave
 			if (!mPtr)throw EXCEPTION();
 			else memset(mPtr, 0, max_size * sizeof(T));
 		}
-		BAG(int lenght)
+		BAG(size_t lenght)
 		{
 			if (lenght < 0)throw EXCEPTION(ERR_PARAM);
 			else if (lenght != 0)max_size = lenght;
@@ -706,6 +706,9 @@ namespace cave
 		HERO(float _sx, float _sy);
 
 	public:
+		float shoot_target_x = 0;
+		float shoot_target_y = 0;
+		
 		int lifes{ 150 };
 		int damage{ 5 };
 		int armor{ 0 };
@@ -719,6 +722,7 @@ namespace cave
 		float get_move_ex() const;
 		float get_move_ey() const;
 
+		
 		void Release();
 
 		static HERO* create(float sx, float sy);
