@@ -605,6 +605,8 @@ namespace cave
 		bool is_active() const;
 		void set_inactive();
 
+		void Release();
+
 		static ASSET* create(assets type, float sx, float sy);
 	};
 
@@ -772,6 +774,8 @@ namespace cave
 	float CAVELIB_API Distance(D2D1_POINT_2F first, D2D1_POINT_2F second);
 
 	void CAVELIB_API Sort(BAG<D2D1_RECT_F>& bag, D2D1_POINT_2F ref);
+
+	D2D1_POINT_2F CAVELIB_API AvoidObstacle(D2D1_POINT_2F obstacle_center, D2D1_POINT_2F evil_center);
 
 	void CAVELIB_API AINextMove(EVIL*& evil, BAG<D2D1_RECT_F>& assets, BAG<D2D1_RECT_F>& obstacles, D2D1_POINT_2F hero_center);
 }

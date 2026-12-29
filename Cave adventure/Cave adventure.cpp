@@ -1215,13 +1215,13 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 
 		if (Hero)
 		{
+			nature_dir = dirs::left;
+
 			if (Hero->moving)
 			{
 				Hero->move(level);
 				if (Hero->center.x <= 200.0f && Hero->center.x > Hero->get_move_ex())nature_dir = dirs::right;
 			}
-		
-		
 		}
 		
 		if (!bHeroShots.empty())
@@ -1341,8 +1341,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
-		if (bEvils.size() < 4 + level && RandIt(0, 300) == 66)
-			bEvils.push_back(cave::EVIL::create(static_cast<evils>(0, 2), scr_width + RandIt(0.0f, 300.0f),
+		if (bEvils.size() < 5 + level && RandIt(0, 200) == 66)
+			bEvils.push_back(cave::EVIL::create(static_cast<evils>(RandIt(0, 2)), scr_width + RandIt(0.0f, 300.0f),
 				RandIt(sky, ground - 100.0f)));
 
 		if (!bEvils.empty() && Hero)
@@ -1418,6 +1418,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 						{
 							score += 5 * (int)(level);
 							bExplosions.push_back(EXPLOSION((*evil)->start.x, (*evil)->start.y));
+							if (RandIt(0, 3) == 2)bAssets.push_back(cave::ASSET::create(static_cast<assets>(RandIt(0, 3)),
+								(*evil)->center.x, (*evil)->center.y));
 							if (sound)mciSendString(L"play .\\res\\snd\\explosion.wav", NULL, NULL, NULL);
 							(*evil)->Release();
 							bEvils.erase(evil);
@@ -1433,6 +1435,67 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
+		if (!bEvilShots.empty() && Hero)
+		{
+			for (cave::BAG<cave::SHOT*>::iterator shot = bEvilShots.begin(); shot < bEvilShots.end(); ++shot)
+			{
+				if (cave::Intersect((*shot)->rect, Hero->rect))
+				{
+					Hero->lifes -= ((*shot)->damage - Hero->armor);
+					if (Hero->lifes > 0)bExplosions.push_back(EXPLOSION((*shot)->center.x, (*shot)->center.y, true));
+					else
+					{
+						bExplosions.push_back(EXPLOSION(Hero->center.x, Hero->center.y));
+						Hero->Release();
+						Hero = nullptr;
+						hero_killed = true;
+						if (sound)mciSendString(L"play .\\res\\snd\\explosion.wav", NULL, NULL, NULL);
+					}
+					
+					(*shot)->Release();
+					bEvilShots.erase(shot);
+
+					break;
+				}
+			}
+		}
+
+		if (Hero && !bAssets.empty())
+		{
+			for (cave::BAG<cave::ASSET*>::iterator asset = bAssets.begin(); asset < bAssets.end(); ++asset)
+			{
+				if (!(*asset)->is_active())continue;
+
+				if (cave::Intersect((*asset)->rect, Hero->rect))
+				{
+					switch ((*asset)->type)
+					{
+					case assets::armor:
+						if (sound)mciSendString(L"play .\\res\\snd\\armor.wav", NULL, NULL, NULL);
+						Hero->armor++;
+						break;
+
+					case assets::gun:
+						if (sound)mciSendString(L"play .\\res\\snd\\upgrade.wav", NULL, NULL, NULL);
+						++Hero->damage;
+						break;
+
+					case assets::points:
+						if (sound)mciSendString(L"play .\\res\\snd\\points.wav", NULL, NULL, NULL);
+						score += 20 * (int)level;
+						break;
+
+					case assets::life:
+						if (sound)mciSendString(L"play .\\res\\snd\\lifes.wav", NULL, NULL, NULL);
+						if (Hero->lifes + 50 <= 150)Hero->lifes += 50;
+						else Hero->lifes = 150;
+						break;
+					}
+
+					(*asset)->set_inactive();
+				}
+			}
+		}
 
 	// DRAW THINGS ***********************************
 
@@ -1497,19 +1560,20 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 					break;
 
 				case evils::boss2:
-					Draw->DrawBitmap(bmpBoss1[aframe], Resizer(bmpBoss2[aframe], bEvils[i]->start.x, bEvils[i]->start.y));
+					Draw->DrawBitmap(bmpBoss2[aframe], Resizer(bmpBoss2[aframe], bEvils[i]->start.x, bEvils[i]->start.y));
 					break;
 
 				case evils::cruiser:
-					Draw->DrawBitmap(bmpCruiser[aframe], Resizer(bmpBoss1[aframe], bEvils[i]->start.x, bEvils[i]->start.y));
+					Draw->DrawBitmap(bmpCruiser[aframe], Resizer(bmpCruiser[aframe], bEvils[i]->start.x, bEvils[i]->start.y));
 					break;
 
 				case evils::small_fighter:
-					Draw->DrawBitmap(bmpSmallFighter[aframe], Resizer(bmpBoss1[aframe], bEvils[i]->start.x, bEvils[i]->start.y));
+					Draw->DrawBitmap(bmpSmallFighter[aframe], Resizer(bmpSmallFighter[aframe], 
+						bEvils[i]->start.x, bEvils[i]->start.y));
 					break;
 
 				case evils::fighter:
-					Draw->DrawBitmap(bmpFighter[aframe], Resizer(bmpBoss1[aframe], bEvils[i]->start.x, bEvils[i]->start.y));
+					Draw->DrawBitmap(bmpFighter[aframe], Resizer(bmpFighter[aframe], bEvils[i]->start.x, bEvils[i]->start.y));
 					break;
 				}
 
@@ -1582,7 +1646,39 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
+		if (!bAssets.empty())
+		{
+			for (int i = 0; i < bAssets.size(); ++i)
+			{
+				float topacity{ bAssets[i]->get_opacity() };
 
+				if (topacity <= 0)
+				{
+					bAssets[i]->Release();
+					bAssets.erase(i);
+					break;
+				}
+
+				switch (bAssets[i]->type)
+				{
+				case assets::armor:
+					Draw->DrawBitmap(bmpArmor, bAssets[i]->rect, topacity);
+					break;
+
+				case assets::gun:
+					Draw->DrawBitmap(bmpGun, bAssets[i]->rect, topacity);
+					break;
+
+				case assets::points:
+					Draw->DrawBitmap(bmpPoints, bAssets[i]->rect, topacity);
+					break;
+
+				case assets::life:
+					Draw->DrawBitmap(bmpLifes, bAssets[i]->rect, topacity);
+					break;
+				}
+			}
+		}
 
 	//////////////////////////////////////////////////
 
