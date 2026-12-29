@@ -77,6 +77,9 @@ bool name_set = false;
 bool level_skipped = false;
 bool hero_killed = false;
 
+bool boss_active{ false };
+bool boss_killed = false;
+
 bool need_cave_left{ false };
 bool need_cave_right{ false };
 
@@ -317,8 +320,7 @@ void InitGame()
 	wcscpy_s(current_player, L"TARLYO");
 
 	name_set = false;
-	hero_killed = false;
-
+	
 	level = 1.0f;
 
 	score = 0;
@@ -344,6 +346,10 @@ void InitGame()
 	}
 
 	///////////////////////////////////////////////////
+
+	hero_killed = false;
+	boss_active = false;
+	boss_killed = false;
 
 	need_cave_left = false;
 	need_cave_right = false;
@@ -411,6 +417,124 @@ void InitGame()
 			ErrExit(eWindow);
 		}
 	bHeroShots.clear();
+}
+void LevelUp()
+{
+	if (!level_skipped)
+	{
+		if (sound)mciSendString(L"play .\\res\\snd\\bonus.wav", NULL, NULL, NULL);
+		
+		int bonus = (int)(level) * 500;
+		
+		score += bonus;
+
+		for (int i = 0; i <= bonus; i += 10)
+		{
+			wchar_t txt[50]{ L"БОНУС: " };
+			wchar_t add[5]{ L"\0" };
+			int size = 0;
+
+			wsprintf(add, L"%d", i);
+			wcscat_s(txt, add);
+			for (int j = 0; j < 50; ++j)
+			{
+				if (txt[j] != '\0')++size;
+				else break;
+			}
+
+			Draw->BeginDraw();
+			Draw->DrawBitmap(bmpPause[Pause->get_frame()], Pause->rect);
+			if (bigFormat && txtBrush)Draw->DrawTextW(txt, size, bigFormat, D2D1::RectF(250.0f, 100.0f, scr_width, scr_height), 
+				txtBrush);
+			Draw->EndDraw();
+		}
+		
+	}
+
+	Draw->BeginDraw();
+	Draw->DrawBitmap(bmpLevel, FULL_SCREEN);
+	Draw->EndDraw();
+
+	++level;
+
+	hero_killed = false;
+	boss_active = false;
+	boss_killed = false;
+
+	need_cave_left = false;
+	need_cave_right = false;
+
+	level_skipped = false;
+
+	distance = 0;
+
+	nature_dir = dirs::left;
+
+	bExplosions.clear();
+
+	if (!bFields.empty())
+		for (int i = 0; i < bFields.size(); ++i)if (!FreeMem(&bFields[i]))
+		{
+			LogErr(L"Error releasing bFields container in InitGame() !");
+			ErrExit(eWindow);
+		}
+	bFields.clear();
+	for (float i = -scr_width; i < 2.0f * scr_width; i += scr_width)
+		bFields.push_back(cave::FIELD::create(static_cast<fields>(RandIt(0, 2)), i, sky));
+
+	if (!bObstacles.empty())
+		for (int i = 0; i < bObstacles.size(); ++i)if (!FreeMem(&bObstacles[i]))
+		{
+			LogErr(L"Error releasing bObstacles container in InitGame() !");
+			ErrExit(eWindow);
+		}
+	bObstacles.clear();
+
+	if (Hero)
+	{
+		if (!FreeMem(&Hero))
+		{
+			LogErr(L"Error releasing Hero container in InitGame() !");
+			ErrExit(eWindow);
+		}
+	}
+	Hero = cave::HERO::create(RandIt(10.0f, scr_width / 3.0f), RandIt(sky + 10.0f, ground - 100.0f));
+
+	if (!bEvils.empty())
+		for (int i = 0; i < bEvils.size(); ++i)if (!FreeMem(&bEvils[i]))
+		{
+			LogErr(L"Error releasing bEvils container in InitGame() !");
+			ErrExit(eWindow);
+		}
+	bEvils.clear();
+
+	if (!bAssets.empty())
+		for (int i = 0; i < bAssets.size(); ++i)delete bAssets[i];
+	bAssets.clear();
+
+	if (!bEvilShots.empty())
+		for (int i = 0; i < bEvilShots.size(); ++i)if (!FreeMem(&bEvilShots[i]))
+		{
+			LogErr(L"Error releasing bEvilShots container in InitGame() !");
+			ErrExit(eWindow);
+		}
+	bEvilShots.clear();
+
+	if (!bHeroShots.empty())
+		for (int i = 0; i < bHeroShots.size(); ++i)if (!FreeMem(&bHeroShots[i]))
+		{
+			LogErr(L"Error releasing bHeroShots container in InitGame() !");
+			ErrExit(eWindow);
+		}
+	bHeroShots.clear();
+
+	if (sound)
+	{
+		PlaySound(NULL, NULL, NULL);
+		PlaySound(L".\\res\\snd\\levelup.wav", NULL, SND_SYNC);
+		PlaySound(sound_file, NULL, SND_ASYNC | SND_LOOP);
+	}
+	else Sleep(4000);
 }
 
 INT_PTR CALLBACK DlgProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lParam)
@@ -515,9 +639,23 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 		if (pause || !Hero)break;
 		else
 		{
-			if (nature_dir == dirs::left)distance += 500.0f;
-			else if (nature_dir == dirs::right && Hero->center.x <= 200.0f)distance -= 500.0f;
-			if (distance < 0)distance = 0;
+			if (!boss_active)
+			{
+				if (nature_dir == dirs::left)distance += 10.0f;
+				else if (nature_dir == dirs::right && Hero->center.x <= 200.0f)distance -= 10.0f;
+				if (distance < 0)distance = 0;
+			}
+
+			if (distance >= 6000 + (int)(level) * 100)
+			{
+				if (!boss_active)
+				{
+					boss_active = true;
+					bEvils.push_back(cave::EVIL::create(static_cast<evils>(RandIt(3, 4)), scr_width + RandIt(50.0f, 300.0f),
+						sky + 270.0f));
+				}
+				break;
+			}
 		}
 		break;
 
@@ -637,7 +775,7 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 				break;
 			}
 			level_skipped = true;
-			//LevelUp();
+			LevelUp();
 			break;
 
 		case mExit:
@@ -703,7 +841,7 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 		}
 		else if (Hero)
 		{
-			bHeroShots.push_back(cave::SHOT::create(Hero->start.x, Hero->start.y, Hero->shoot_target_x,
+			bHeroShots.push_back(cave::SHOT::create(Hero->center.x, Hero->center.y, Hero->shoot_target_x,
 				Hero->shoot_target_y, Hero->damage));
 
 			if (sound)mciSendString(L"play .\\res\\snd\\shot.wav", NULL, NULL, NULL);
@@ -1417,6 +1555,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 						else
 						{
 							score += 5 * (int)(level);
+							if ((*evil)->type == evils::boss1 || (*evil)->type == evils::boss2)
+							{
+								boss_killed = true;
+								score += 100;
+							}
 							bExplosions.push_back(EXPLOSION((*evil)->start.x, (*evil)->start.y));
 							if (RandIt(0, 3) == 2)bAssets.push_back(cave::ASSET::create(static_cast<assets>(RandIt(0, 3)),
 								(*evil)->center.x, (*evil)->center.y));
@@ -1493,6 +1636,45 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 					}
 
 					(*asset)->set_inactive();
+				}
+			}
+		}
+
+		if (!bEvils.empty() && !bAssets.empty())
+		{
+			for (cave::BAG<cave::EVIL*>::iterator evil = bEvils.begin(); evil < bEvils.end(); ++evil)
+			{
+				for (cave::BAG<cave::ASSET*>::iterator asset = bAssets.begin(); asset < bAssets.end(); ++asset)
+				{
+					if (!(*asset)->is_active())continue;
+
+					if (cave::Intersect((*evil)->rect, (*asset)->rect))
+					{
+						switch ((*asset)->type)
+						{
+						case assets::armor:
+							if (sound)mciSendString(L"play .\\res\\snd\\armor.wav", NULL, NULL, NULL);
+							(*evil)->armor++;
+							break;
+
+						case assets::gun:
+							if (sound)mciSendString(L"play .\\res\\snd\\upgrade.wav", NULL, NULL, NULL);
+							++(*evil)->damage;
+							break;
+
+						case assets::points:
+							if (sound)mciSendString(L"play .\\res\\snd\\points.wav", NULL, NULL, NULL);
+							break;
+
+						case assets::life:
+							if (sound)mciSendString(L"play .\\res\\snd\\lifes.wav", NULL, NULL, NULL);
+							if ((*evil)->lifes + 50 <= (*evil)->get_max_lifes())(*evil)->lifes += 50;
+							else (*evil)->lifes = (*evil)->get_max_lifes();
+							break;
+						}
+
+						(*asset)->set_inactive();
+					}
 				}
 			}
 		}
@@ -1703,10 +1885,57 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			else Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmFormat, b3TxtRect, hgltBrush);
 		}
 
+		// STATUS **********************************
+
+		if (midFormat && txtBrush && hgltBrush && Hero)
+		{
+			wchar_t dist_txt[150]{ L"\0" };
+			wchar_t add[5]{ L"\0" };
+			int dist_size{ 0 };
+
+			swprintf_s(dist_txt, 150, L"%.3f км.", distance / 1000.0f);
+		
+			for (int i = 0; i < 150; ++i)
+			{
+				if (dist_txt[i] != '\0')++dist_size;
+				else break;
+			}
+		
+			Draw->DrawTextW(dist_txt, dist_size, midFormat, D2D1::RectF(scr_width - 200.0f, sky + 20.0f, scr_width,
+				sky + 80.0f), txtBrush);
+
+			dist_size = 0;
+			wcscpy_s(dist_txt, L"сила: ");
+
+			wsprintf(add, L"%d", Hero->damage);
+			wcscat_s(dist_txt, add);
+
+			wcscat_s(dist_txt, L", броня: ");
+			wsprintf(add, L"%d", Hero->armor);
+			wcscat_s(dist_txt, add);
+
+			wcscat_s(dist_txt, L", ниво: ");
+			wsprintf(add, L"%d", (int)(level));
+			wcscat_s(dist_txt, add);
+
+			wcscat_s(dist_txt, L", точки: ");
+			wsprintf(add, L"%d", score);
+			wcscat_s(dist_txt, add);
+
+			for (int i = 0; i < 150; ++i)
+			{
+				if (dist_txt[i] != '\0')++dist_size;
+				else break;
+			}
+
+			Draw->DrawTextW(dist_txt, dist_size, midFormat, D2D1::RectF(10.0f, ground + 5.0f, scr_width, scr_height), hgltBrush);
+		}
+
+		////////////////////////////////////////////
+
 		Draw->EndDraw();
 
-
-
+		if (boss_killed && bExplosions.empty())LevelUp();
 	}
 
 	ReleaseResources();

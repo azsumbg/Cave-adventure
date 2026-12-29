@@ -712,7 +712,7 @@ namespace cave
 		float shoot_target_y = 0;
 		
 		int lifes{ 150 };
-		int damage{ 5 };
+		int damage{ 30 };
 		int armor{ 0 };
 
 		bool moving{ false };
@@ -743,6 +743,8 @@ namespace cave
 		int attack_delay{};
 		int max_attack_delay{};
 
+		int max_lifes{ 0 };
+
 		EVIL(evils _what_type, float _sx, float _sy);
 
 	public:
@@ -761,6 +763,8 @@ namespace cave
 
 		float get_move_ex() const;
 		float get_move_ey() const;
+
+		int get_max_lifes() const;
 
 		void Release();
 	
