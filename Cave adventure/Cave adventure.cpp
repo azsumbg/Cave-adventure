@@ -304,14 +304,69 @@ void ErrExit(int what)
 	std::remove(tmp_file);
 	exit(1);
 }
+BOOL CheckRecord()
+{
+	if (score < 1)return no_record;
 
+	int result = 0;
+	CheckFile(record_file, &result);
+	if (result == FILE_NOT_EXIST)
+	{
+		std::wofstream rec{ record_file };
+		rec << score << std::endl;
+		for (int i = 0; i < 16; ++i)rec << static_cast<int>(current_player[i]) << std::endl;
+		rec.close();
+		return first_record;
+	}
+	else
+	{
+		std::wifstream check{ record_file };
+		check >> result;
+		check.close();
+	}
+
+	if (result < score)
+	{
+		std::wofstream rec{ record_file };
+		rec << score << std::endl;
+		for (int i = 0; i < 16; ++i)rec << static_cast<int>(current_player[i]) << std::endl;
+		rec.close();
+		return record;
+	}
+
+	return no_record;
+}
 void GameOver()
 {
 	KillTimer(bHwnd, bTimer);
 	PlaySound(NULL, NULL, NULL);
 
+	switch (CheckRecord())
+	{
+	case no_record:
+		Draw->BeginDraw();
+		Draw->DrawBitmap(bmpLoose, FULL_SCREEN);
+		Draw->EndDraw();
+		if (sound)PlaySound(L".\\res\\snd\\loose.wav", NULL, SND_SYNC);
+		else Sleep(4000);
+		break;
 
+	case first_record:
+		Draw->BeginDraw();
+		Draw->DrawBitmap(bmpWin, FULL_SCREEN);
+		Draw->EndDraw();
+		if (sound)PlaySound(L".\\res\\snd\\win.wav", NULL, SND_SYNC);
+		else Sleep(4000);
+		break;
 
+	case record:
+		Draw->BeginDraw();
+		Draw->DrawBitmap(bmpRecord, FULL_SCREEN);
+		Draw->EndDraw();
+		if (sound)PlaySound(L".\\res\\snd\\record.wav", NULL, SND_SYNC);
+		else Sleep(4000);
+		break;
+	}
 
 	PostQuitMessage(0);
 }
@@ -535,6 +590,54 @@ void LevelUp()
 		PlaySound(sound_file, NULL, SND_ASYNC | SND_LOOP);
 	}
 	else Sleep(4000);
+}
+void HallofFame()
+{
+	int result{ 0 };
+	CheckFile(record_file, &result);
+	if (result == FILE_NOT_EXIST)
+	{
+		if (sound)mciSendString(L"play .\\res\\snd\\negative.wav", NULL, NULL, NULL);
+		MessageBox(bHwnd, L"Все още няма рекорд на играта !\n\nПостарай се повече !",
+			L"Липсва файл !", MB_OK | MB_APPLMODAL | MB_ICONEXCLAMATION);
+		return;
+	}
+
+	wchar_t rec_txt[40]{ L"КАПИТАН: " };
+	wchar_t saved_player[16]{ L"\0" };
+	wchar_t saved_score[5]{ L"\0" };
+
+	std::wifstream rec{ record_file };
+	rec >> result;
+	for (int i = 0; i < 16; ++i)
+	{
+		int letter{ 0 };
+		rec >> letter;
+		saved_player[i] = static_cast<wchar_t>(letter);
+	}
+	rec.close();
+
+	wcscat_s(rec_txt, saved_player);
+	wsprintf(saved_score, L"%d", result);
+
+	wcscat_s(rec_txt, L"\nСВЕТОВЕН РЕКОРД: ");
+	wcscat_s(rec_txt, saved_score);
+
+	result = 0;
+	for (int i = 0; i < 40; ++i)
+	{
+		if (rec_txt[i] != '\0')++result;
+		else break;
+	}
+
+	Draw->BeginDraw();
+	Draw->DrawBitmap(bmpPause[Pause->get_frame()], FULL_SCREEN);
+	if (bigFormat && txtBrush)Draw->DrawTextW(rec_txt, result, bigFormat, D2D1::RectF(50.0f, 60.0f, scr_width, scr_height), 
+		txtBrush);
+	Draw->EndDraw();
+
+	if (sound)mciSendString(L"play .\\res\\snd\\showrec.wav", NULL, NULL, NULL);
+	Sleep(4000);
 }
 
 INT_PTR CALLBACK DlgProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lParam)
@@ -783,6 +886,11 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 			break;
 
 
+		case mHoF:
+			pause = true;
+			HallofFame();
+			pause = false;
+			break;
 		}
 		break;
 
@@ -1556,7 +1664,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 					if (cave::Intersect((*evil)->rect, (*shot)->rect))
 					{
 						(*evil)->lifes -= ((*shot)->damage - (*evil)->armor);
-						if ((*evil)->lifes > 0)bExplosions.push_back(EXPLOSION((*shot)->center.x, (*shot)->center.y, true));
+						if ((*evil)->lifes > 0)
+						{
+							if (sound)mciSendString(L"play .\\res\\snd\\hit.wav", NULL, NULL, NULL);
+							bExplosions.push_back(EXPLOSION((*shot)->center.x, (*shot)->center.y, true));
+						}
 						else
 						{
 							score += 5 * (int)(level);
@@ -1590,7 +1702,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 				if (cave::Intersect((*shot)->rect, Hero->rect))
 				{
 					Hero->lifes -= ((*shot)->damage - Hero->armor);
-					if (Hero->lifes > 0)bExplosions.push_back(EXPLOSION((*shot)->center.x, (*shot)->center.y, true));
+					if (Hero->lifes > 0)
+					{
+						if (sound)mciSendString(L"play .\\res\\snd\\hit.wav", NULL, NULL, NULL);
+						bExplosions.push_back(EXPLOSION((*shot)->center.x, (*shot)->center.y, true));
+					}
 					else
 					{
 						bExplosions.push_back(EXPLOSION(Hero->center.x, Hero->center.y));
