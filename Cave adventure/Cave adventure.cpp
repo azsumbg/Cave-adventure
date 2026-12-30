@@ -854,8 +854,13 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 		{
 			Hero->set_path(LOWORD(lParam)* scale_x, HIWORD(lParam)* scale_y);
 			Hero->set_move_angle();
+			
+			Hero->shoot_distance_x = Hero->get_move_ex() - Hero->center.x;
+			Hero->shoot_distance_y = Hero->get_move_ey() - Hero->center.y;
+
 			Hero->shoot_target_x = Hero->get_move_ex();
 			Hero->shoot_target_y = Hero->get_move_ey();
+
 			Hero->moving = true;
 		}
 		break;
@@ -978,7 +983,7 @@ void CreateResources()
 				}
 			}
 
-			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::DodgerBlue), &statBrush);
+			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Cyan), &statBrush);
 			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Lime), &txtBrush);
 			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::DarkOrange), &hgltBrush);
 			hr = Draw->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::DarkOrchid), &inactBrush);
@@ -1479,7 +1484,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 		}
 
-		if (bEvils.size() < 5 + level && RandIt(0, 200) == 66)
+		if (bEvils.size() < 5 + level && RandIt(0, 100) == 66)
 			bEvils.push_back(cave::EVIL::create(static_cast<evils>(RandIt(0, 2)), scr_width + RandIt(0.0f, 300.0f),
 				RandIt(sky, ground - 100.0f)));
 

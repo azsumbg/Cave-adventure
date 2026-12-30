@@ -157,7 +157,7 @@ namespace cave
 			if (other.mPtr == nullptr)throw EXCEPTION(ERR_PARAM);
 			else
 			{
-				if (mPtr == other.mPtr)throw EXCEPTION(ERR_PARAM);
+				if (mPtr == other.mPtr)return (*this);
 				else
 				{
 					CoTaskMemFree(mPtr);
@@ -710,7 +710,9 @@ namespace cave
 	public:
 		float shoot_target_x = 0;
 		float shoot_target_y = 0;
-		
+		float shoot_distance_x{ 0 };
+		float shoot_distance_y{ 0 };
+
 		int lifes{ 150 };
 		int damage{ 30 };
 		int armor{ 0 };
