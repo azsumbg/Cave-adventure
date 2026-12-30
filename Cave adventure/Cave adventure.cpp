@@ -639,6 +639,235 @@ void HallofFame()
 	if (sound)mciSendString(L"play .\\res\\snd\\showrec.wav", NULL, NULL, NULL);
 	Sleep(4000);
 }
+void SaveGame()
+{
+	int result = 0;
+	CheckFile(save_file, &result);
+	if (result == FILE_EXIST)
+	{
+		if (sound)mciSendString(L"play .\\res\\snd\\exclamation.wav", NULL, NULL, NULL);
+		if (MessageBox(bHwnd, L"Има записана игра !\n\nНаистина ли я презаписваш ?",
+			L"Презапис !", MB_YESNO | MB_APPLMODAL | MB_ICONQUESTION) == IDNO)return;
+	}
+	
+	std::wofstream save{ save_file };
+
+	save << hero_killed << std::endl;
+	save << level << std::endl;
+	save << boss_active << std::endl;
+	save << boss_killed << std::endl;
+	save << level_skipped << std::endl;
+	save << distance << std::endl;
+	save << score << std::endl;
+
+	for (int i = 0; i < 16; ++i)save << static_cast<int>(current_player[i]) << std::endl;
+	save << name_set << std::endl;
+
+	save << bObstacles.size() << std::endl;
+	if (!bObstacles.empty())
+	{
+		for (size_t i = 0; i < bObstacles.size(); ++i)
+		{
+			save << static_cast<int>(bObstacles[i]->type) << std::endl;
+			save << bObstacles[i]->start.x << std::endl;
+			save << bObstacles[i]->start.y << std::endl;
+		}
+	}
+
+	if (Hero)
+	{
+		save << Hero->start.x << std::endl;
+		save << Hero->start.y << std::endl;
+		save << Hero->lifes << std::endl;
+		save << Hero->damage << std::endl;
+		save << Hero->armor << std::endl;
+	}
+
+	save << bEvils.size() << std::endl;
+	if (!bEvils.empty())
+	{
+		for (size_t i = 0; i < bEvils.size(); ++i)
+		{
+			save << static_cast<int>(bEvils[i]->type) << std::endl;
+			save << bEvils[i]->start.x << std::endl;
+			save << bEvils[i]->start.y << std::endl;
+			save << bEvils[i]->armor << std::endl;
+			save << bEvils[i]->damage << std::endl;
+			save << bEvils[i]->lifes << std::endl;
+		}
+	}
+
+	save.close();
+
+	if (sound)mciSendString(L"play .\\res\\snd\\save.wav", NULL, NULL, NULL);
+
+	MessageBox(bHwnd, L"Играта е запазена !", L"Запис !", MB_OK | MB_APPLMODAL | MB_ICONINFORMATION);
+}
+void LoadGame()
+{
+	int result = 0;
+	CheckFile(save_file, &result);
+	if (result == FILE_NOT_EXIST)
+	{
+		if (sound)mciSendString(L"play .\\res\\snd\\negative.wav", NULL, NULL, NULL);
+		MessageBox(bHwnd, L"Все още няма записана игра !\n\nПостарай се повече !",
+			L"Липсва файл !", MB_OK | MB_APPLMODAL | MB_ICONEXCLAMATION);
+		return;
+	}
+	else
+	{
+		if (sound)mciSendString(L"play .\\res\\snd\\exclamation.wav", NULL, NULL, NULL);
+		if (MessageBox(bHwnd, L"Прогресът по настоящата игра ще се загуби !\n\nНаистина ли я презаписваш ?",
+			L"Презапис !", MB_YESNO | MB_APPLMODAL | MB_ICONQUESTION) == IDNO)return;
+	}
+
+	need_cave_left = false;
+	need_cave_right = false;
+
+	nature_dir = dirs::left;
+
+	bExplosions.clear();
+
+	if (!bFields.empty())
+		for (int i = 0; i < bFields.size(); ++i)if (!FreeMem(&bFields[i]))
+		{
+			LogErr(L"Error releasing bFields container in LoadGame() !");
+			ErrExit(eWindow);
+		}
+	bFields.clear();
+	for (float i = -scr_width; i < 2.0f * scr_width; i += scr_width)
+		bFields.push_back(cave::FIELD::create(static_cast<fields>(RandIt(0, 2)), i, sky));
+
+	if (!bObstacles.empty())
+		for (int i = 0; i < bObstacles.size(); ++i)if (!FreeMem(&bObstacles[i]))
+		{
+			LogErr(L"Error releasing bObstacles container in LoadGame() !");
+			ErrExit(eWindow);
+		}
+	bObstacles.clear();
+
+	if (Hero)
+	{
+		if (!FreeMem(&Hero))
+		{
+			LogErr(L"Error releasing Hero container in LoadGame() !");
+			ErrExit(eWindow);
+		}
+	}
+
+	if (!bEvils.empty())
+		for (int i = 0; i < bEvils.size(); ++i)if (!FreeMem(&bEvils[i]))
+		{
+			LogErr(L"Error releasing bEvils container in LoadGame() !");
+			ErrExit(eWindow);
+		}
+	bEvils.clear();
+
+	if (!bAssets.empty())
+		for (int i = 0; i < bAssets.size(); ++i)delete bAssets[i];
+	bAssets.clear();
+
+	if (!bEvilShots.empty())
+		for (int i = 0; i < bEvilShots.size(); ++i)if (!FreeMem(&bEvilShots[i]))
+		{
+			LogErr(L"Error releasing bEvilShots container in LoadGame() !");
+			ErrExit(eWindow);
+		}
+	bEvilShots.clear();
+
+	if (!bHeroShots.empty())
+		for (int i = 0; i < bHeroShots.size(); ++i)if (!FreeMem(&bHeroShots[i]))
+		{
+			LogErr(L"Error releasing bHeroShots container in LoadGame() !");
+			ErrExit(eWindow);
+		}
+	bHeroShots.clear();
+
+//////////////////////////////////////////////////////////////////////////
+
+	std::wifstream save{ save_file };
+
+	save >> hero_killed;
+	if (hero_killed)GameOver();
+	save >> level;
+	save >> boss_active;
+	save >> boss_killed;
+	save >> level_skipped;
+	save >> distance;
+	save >> score;
+
+	for (int i = 0; i < 16; ++i)
+	{
+		int letter{ 0 };
+		save >> letter;
+		current_player[i] = static_cast<wchar_t>(letter);
+	}
+	save >> name_set;
+
+	save >> result;
+	if (result)
+	{
+		for (size_t i = 0; i < result; ++i)
+		{
+			int ttype{ 0 };
+			float sx{ 0 };
+			float sy{ 0 };
+
+			save >> ttype;
+			save >> sx;
+			save >> sy;
+
+			bObstacles.push_back(cave::FIELD::create(static_cast<fields>(ttype), sx, sy));
+		}
+	}
+
+	float hero_sx{ 0 };
+	float hero_sy{ 0 };
+	int hero_lifes{ 0 };
+	int hero_damage{ 0 };
+	int hero_armor{ 0 };
+	save >> hero_sx;
+	save >> hero_sy;
+	save >> hero_lifes;
+	save >> hero_damage;
+	save >> hero_armor;
+	Hero = cave::HERO::create(hero_sx, hero_sy);
+	Hero->lifes = hero_lifes;
+	Hero->damage = hero_damage;
+	Hero->armor = hero_armor;
+
+	save >> result;
+	if (result)
+	{
+		for (size_t i = 0; i < result; ++i)
+		{
+			int ttype{ 0 };
+			float tx{ 0 };
+			float ty{ 0 };
+			float tarmor{ 0 };
+			float tdamage{ 0 };
+			float tlifes{ 0 };
+
+			save >> ttype;
+			save >> tx;
+			save >> ty;
+			save >> tarmor;
+			save >> tdamage;
+			save >> tlifes;
+
+			bEvils.push_back(cave::EVIL::create(static_cast<evils>(ttype), tx, ty));
+			bEvils.back()->armor = tarmor;
+			bEvils.back()->damage = tdamage;
+			bEvils.back()->lifes = tlifes;
+		}
+	}
+
+	save.close();
+
+	if (sound)mciSendString(L"play .\\res\\snd\\save.wav", NULL, NULL, NULL);
+
+	MessageBox(bHwnd, L"Играта е заредена !", L"Зареждане !", MB_OK | MB_APPLMODAL | MB_ICONINFORMATION);
+}
 
 INT_PTR CALLBACK DlgProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lParam)
 {
@@ -709,10 +938,10 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 			bStore = CreateMenu();
 
 			AppendMenu(bBar, MF_POPUP, (UINT_PTR)(bMain), L"Основно меню");
-			AppendMenu(bBar, MF_POPUP, (UINT_PTR)(bMain), L"Меню за данни");
+			AppendMenu(bBar, MF_POPUP, (UINT_PTR)(bStore), L"Меню за данни");
 
 			AppendMenu(bMain, MF_STRING, mNew, L"Нова игра");
-			AppendMenu(bMain, MF_STRING, mLvl, L"Следвашо ниво");
+			AppendMenu(bMain, MF_STRING, mLvl, L"Следващо ниво");
 			AppendMenu(bMain, MF_SEPARATOR, NULL, NULL);
 			AppendMenu(bMain, MF_STRING, mExit, L"Изход");
 
@@ -885,6 +1114,17 @@ LRESULT CALLBACK WinProc(HWND hwnd, UINT ReceivedMsg, WPARAM wParam, LPARAM lPar
 			SendMessage(hwnd, WM_CLOSE, NULL, NULL);
 			break;
 
+		case mSave:
+			pause = true;
+			SaveGame();
+			pause = false;
+			break;
+
+		case mLoad:
+			pause = true;
+			LoadGame();
+			pause = false;
+			break;
 
 		case mHoF:
 			pause = true;
@@ -1678,7 +1918,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 								score += 100;
 							}
 							bExplosions.push_back(EXPLOSION((*evil)->start.x, (*evil)->start.y));
-							if (RandIt(0, 3) == 2)bAssets.push_back(cave::ASSET::create(static_cast<assets>(RandIt(0, 3)),
+							if (RandIt(0, 2) == 2)bAssets.push_back(cave::ASSET::create(static_cast<assets>(RandIt(0, 3)),
 								(*evil)->center.x, (*evil)->center.y));
 							if (sound)mciSendString(L"play .\\res\\snd\\explosion.wav", NULL, NULL, NULL);
 							(*evil)->Release();
@@ -1842,7 +2082,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 			}
 
 			Draw->DrawTextW(current_player, result, nrmFormat, D2D1::RectF(Hero->start.x + 20.0f,
-				Hero->start.y - 20.0f, Hero->end.x, Hero->start.y), txtBrush);
+				Hero->start.y - 20.0f, Hero->end.x + 150.0f, Hero->start.y), txtBrush);
 
 			if (Hero->get_move_angle() != 0)Draw->SetTransform(D2D1::Matrix3x2F::Rotation(0, Hero->center));
 		}
