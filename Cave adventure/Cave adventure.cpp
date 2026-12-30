@@ -844,9 +844,9 @@ void LoadGame()
 			int ttype{ 0 };
 			float tx{ 0 };
 			float ty{ 0 };
-			float tarmor{ 0 };
-			float tdamage{ 0 };
-			float tlifes{ 0 };
+			int tarmor{ 0 };
+			int tdamage{ 0 };
+			int tlifes{ 0 };
 
 			save >> ttype;
 			save >> tx;
@@ -908,8 +908,8 @@ void ShowHelp()
 		if (!b3Hglt)Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmFormat, b3TxtRect, txtBrush);
 		else Draw->DrawTextW(L"ПОМОЩ ЗА ИГРАТА", 16, nrmFormat, b3TxtRect, hgltBrush);
 
-		Draw->DrawTextW(rec_txt.get_main_ptr(), rec_txt.size() - 2, midFormat, D2D1::RectF(10.0f, 100.0f, scr_width, scr_height),
-			txtBrush);
+		Draw->DrawTextW(rec_txt.get_main_ptr(), (UINT32)(rec_txt.size() - 2), midFormat, 
+			D2D1::RectF(10.0f, 100.0f, scr_width, scr_height), txtBrush);
 	}
 	Draw->EndDraw();
 
@@ -1736,6 +1736,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 	}
 	
 	CreateResources();
+
+	if (sound)PlaySound(sound_file, NULL, SND_ASYNC | SND_LOOP);
 
 	while (bMsg.message != WM_QUIT)
 	{
